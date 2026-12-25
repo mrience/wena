@@ -11,6 +11,11 @@ wena-framework/packages/wena-test-runner/node_modules
 **/.DS_Store
 */.eslintcache
 
+# Node / TypeScript (all workspace packages)
+**/node_modules/
+**/*.tsbuildinfo
+**/.eslintcache
+
 # Terraform
 *.tfstate
 *.tfstate.*
