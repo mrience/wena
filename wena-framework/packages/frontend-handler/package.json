@@ -1,0 +1,23 @@
+{
+  "name": "frontend-handler",
+  "version": "1.0.0",
+  "description": "AWS Lambda handler for frontend test execution",
+  "type": "module",
+  "main": "src/handler.ts",
+  "scripts": {
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config ../../jest.config.cjs --rootDir ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1057.0",
+    "@smithy/types": "^3.3.0",
+    "execa": "^9.6.1",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "aws-sdk-client-mock": "^4.1.0"
+  }
+}

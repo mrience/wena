@@ -5,7 +5,7 @@
     "module": "ESNext",
     "declaration": true,
     "strict": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -24,6 +24,9 @@
   "references": [
     {
       "path": "./packages/wena-test-runner"
+    },
+    {
+      "path": "./packages/frontend-handler"
     }
   ]
 }
