@@ -113,7 +113,7 @@ describe("Frontend Handler - Jest runner", () => {
     );
   });
 
-  it("should not extract archive entries outside the execution directory", async () => {
+  it("should reject archive entries with traversal paths", async () => {
     // Arrange
     const sentinelName = "wena-zip-slip-sentinel.txt";
     const outsidePath = path.resolve(executionDirectory, "..", sentinelName);
@@ -131,13 +131,57 @@ describe("Frontend Handler - Jest runner", () => {
     mockExeca.mockResolvedValue({ exitCode: 0, all: "" });
 
     try {
-      // Act
-      await processFrontendLambda(getApiGatewayProxyEventMock(apiGatewayEventBody), s3Client);
-
-      // Assert
+      // Act and Assert
+      await expect(processFrontendLambda(getApiGatewayProxyEventMock(apiGatewayEventBody), s3Client)).rejects.toThrow(
+        /resolves outside of/,
+      );
       await expect(fs.access(outsidePath)).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
       await fs.rm(outsidePath, { force: true });
     }
+  });
+
+  it("should reject archive entries with absolute paths", async () => {
+    // Arrange
+    const sentinelName = "wena-zip-slip-absolute-sentinel.txt";
+    const outsidePath = path.join(path.dirname(executionDirectory), sentinelName);
+    await fs.rm(outsidePath, { force: true });
+
+    const maliciousTestPackageZip = await createZipBuffer({
+      package: "malicious",
+      [outsidePath]: "escaped",
+    });
+    s3Mock.reset();
+    s3Mock
+      .on(GetObjectCommand)
+      .resolvesOnce({ Body: Stream.Readable.from([maliciousTestPackageZip]) } as never)
+      .resolvesOnce({ Body: Stream.Readable.from([nodeModulesZip]) } as never);
+
+    try {
+      // Act and Assert
+      await expect(processFrontendLambda(getApiGatewayProxyEventMock(apiGatewayEventBody), s3Client)).rejects.toThrow(
+        /resolves outside of/,
+      );
+      await expect(fs.access(outsidePath)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await fs.rm(outsidePath, { force: true });
+    }
+  });
+
+  it("should reject when the test package archive contains only directories", async () => {
+    // Arrange
+    const zip = new JSZip();
+    zip.folder("only-directory");
+    const emptyDirectoryZip = await zip.generateAsync({ type: "nodebuffer" });
+    s3Mock.reset();
+    s3Mock
+      .on(GetObjectCommand)
+      .resolvesOnce({ Body: Stream.Readable.from([emptyDirectoryZip]) } as never)
+      .resolvesOnce({ Body: Stream.Readable.from([nodeModulesZip]) } as never);
+
+    // Act and Assert
+    await expect(processFrontendLambda(getApiGatewayProxyEventMock(apiGatewayEventBody), s3Client)).rejects.toThrow(
+      "Package archive contains no files",
+    );
   });
 });

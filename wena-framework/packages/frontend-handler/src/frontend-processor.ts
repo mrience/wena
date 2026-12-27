@@ -37,7 +37,18 @@ export const processFrontendLambda = async (
   event: APIGatewayProxyEvent,
   s3Client: NodeJsClient<S3Client>,
 ): Promise<APIGatewayProxyResult> => {
-  const eventBody = JSON.parse(event.body as string) as FrontendAPIEventBody;
+  let eventBody: FrontendAPIEventBody;
+
+  try {
+    eventBody = JSON.parse(event.body as string) as FrontendAPIEventBody;
+  } catch (error) {
+    console.error("Invalid request body", error);
+    return {
+      statusCode: 400,
+      body: JSON.stringify({ error: "Invalid request body" }),
+    };
+  }
+
   const testPackageS3Location = { Bucket: TEST_PACKAGES_BUCKET, Key: eventBody.s3TestPackageKey };
   const nodeModulesPackageS3Location = { Bucket: NODE_MODULES_PACKAGES_BUCKET, Key: eventBody.s3NodeModulesPackageKey };
 
@@ -139,28 +150,40 @@ async function downloadExecutionPackage(location: S3Location, s3Client: NodeJsCl
     throw new Error("Package archive contains no files");
   }
 
-  if (zippedPackage == null || zippedPackage.files == null || Object.keys(zippedPackage.files).length === 0) {
-    throw new Error(`Package archive is empty or invalid`);
-  }
-
   await extractPackage(zippedPackage, EXECUTION_DIRECTORY);
 }
 
 async function extractPackage(zippedPackage: JSZip, targetDirectory: string): Promise<void> {
+  const resolvedTargetDirectory = path.resolve(targetDirectory);
+
   for (const [entryPath, entry] of Object.entries(zippedPackage.files)) {
-    const destinationPath = path.join(targetDirectory, entryPath);
+    const destinationPath = path.resolve(resolvedTargetDirectory, entryPath);
+    const relativePath = path.relative(resolvedTargetDirectory, destinationPath);
 
     // defence in depth: jszip >=3.8 already sanitizes ".." in entry names (zip slip)
-    if (!destinationPath.startsWith(`${targetDirectory}${path.sep}`)) {
-      throw new Error(`Package entry "${entryPath}" resolves outside of ${targetDirectory}`);
+    if (
+      !relativePath ||
+      relativePath === ".." ||
+      relativePath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relativePath)
+    ) {
+      throw new Error(`Package entry "${entryPath}" resolves outside of ${resolvedTargetDirectory}`);
     }
 
+    const unixPermissions =
+      typeof entry.unixPermissions === "string" ? Number.parseInt(entry.unixPermissions, 8) : entry.unixPermissions;
+    const defaultMode = entry.dir ? 0o755 : 0o644;
+    const mode =
+      typeof unixPermissions === "number" && !Number.isNaN(unixPermissions) && unixPermissions > 0
+        ? unixPermissions & 0o777
+        : defaultMode;
+
     if (entry.dir) {
-      await fs.mkdir(destinationPath, { recursive: true });
+      await fs.mkdir(destinationPath, { recursive: true, mode });
       continue;
     }
 
     await fs.mkdir(path.dirname(destinationPath), { recursive: true });
-    await fs.writeFile(destinationPath, await entry.async("nodebuffer"));
+    await fs.writeFile(destinationPath, await entry.async("nodebuffer"), { mode });
   }
 }

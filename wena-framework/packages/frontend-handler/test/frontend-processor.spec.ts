@@ -81,6 +81,9 @@ describe("Frontend Handler", () => {
     expect(await fs.readdir(`${executionDirectory}/node_modules/jest/bin`)).toContain("jest.js");
     expect(await fs.readdir(`${executionDirectory}/node_modules/jest`)).toContain("package.json");
     expect(await fs.readdir(`${executionDirectory}/node_modules/.bin`)).toContain("jest");
+
+    const jestBinaryStats = await fs.stat(path.join(executionDirectory, "node_modules", ".bin", "jest"));
+    expect(jestBinaryStats.mode & 0o111).not.toBe(0);
   });
 
   it("should reject when fetching the test package from S3 fails", async () => {
@@ -216,15 +219,19 @@ describe("Frontend Handler", () => {
     );
   });
 
-  it("should reject when the event body is not valid JSON", async () => {
+  it("should return 400 when the event body is not valid JSON", async () => {
     // Arrange
     const event = {
       ...getApiGatewayProxyEventMock({}),
       body: "{",
     };
 
-    // Act and Assert
-    await expect(processFrontendLambda(event, s3Client)).rejects.toThrow(SyntaxError);
+    // Act
+    const result = await processFrontendLambda(event, s3Client);
+
+    // Assert
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body)).toEqual({ error: "Invalid request body" });
   });
 
   it("should return a passing test result when Jest exits with code 0", async () => {
