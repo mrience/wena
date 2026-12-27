@@ -6,7 +6,7 @@
   "main": "bin.ts",
   "scripts": {
     "build": "tsc --build --verbose tsconfig.build.json",
-    "test": "jest",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "lint": "eslint .",
     "prettier": "prettier . --write --cache",
     "prepare": "cd .. && husky wena-framework/.husky"
@@ -25,7 +25,8 @@
   },
   "homepage": "https://github.com/mrience/wena#readme",
   "workspaces": [
-    "packages/wena-test-runner"
+    "packages/wena-test-runner",
+    "packages/frontend-handler"
   ],
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -48,5 +49,8 @@
   "lint-staged": {
     "*.{js,ts}": "eslint --cache --fix",
     "*.{js,ts,md}": "prettier --write"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2"
   }
 }
